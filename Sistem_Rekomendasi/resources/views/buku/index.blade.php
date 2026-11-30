@@ -80,12 +80,12 @@
                         @foreach (array_slice($autoRecommendations, 0, 3) as $item)
                             <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
                                 <div class="flex justify-between items-start mb-2">
-                                    <span class="text-xs font-semibold bg-blue-100 text-blue-700 px-2.5 py-0.5 rounded">{{ $item['book']->genre }}</span>
+                                    <span class="text-xs font-semibold bg-blue-100 text-blue-700 px-2.5 py-0.5 rounded">{{ data_get($item, 'book.genre') }}</span>
                                     <span class="text-xs font-bold bg-emerald-100 text-emerald-700 px-2.5 py-0.5 rounded">Kemiripan {{ $item['percentage'] }}%</span>
                                 </div>
-                                <h4 class="font-bold text-slate-900">{{ $item['book']->judul }}</h4>
-                                <p class="text-xs text-slate-500 mb-2">{{ $item['book']->penulis }} • {{ $item['book']->kode_buku }}</p>
-                                <p class="text-xs text-slate-600">{{ $item['book']->subjek }}</p>
+                                <h4 class="font-bold text-slate-900">{{ data_get($item, 'book.judul') }}</h4>
+                                <p class="text-xs text-slate-500 mb-2">{{ data_get($item, 'book.penulis') }} • {{ data_get($item, 'book.kode_buku') }}</p>
+                                <p class="text-xs text-slate-600">{{ data_get($item, 'book.subjek') }}</p>
                             </div>
                         @endforeach
                     </div>
@@ -203,12 +203,12 @@
                                     <div>
                                         <div class="flex items-center gap-2 mb-1">
                                             <span class="text-xs font-bold bg-slate-800 text-white px-2 py-0.5 rounded">#{{ $index + 1 }}</span>
-                                            <span class="text-xs font-semibold bg-blue-50 text-blue-700 px-2.5 py-0.5 rounded">{{ $item['book']->genre }}</span>
-                                            <span class="text-xs text-slate-400">{{ $item['book']->kode_buku }}</span>
+                                            <span class="text-xs font-semibold bg-blue-50 text-blue-700 px-2.5 py-0.5 rounded">{{ data_get($item, 'book.genre') }}</span>
+                                            <span class="text-xs text-slate-400">{{ data_get($item, 'book.kode_buku') }}</span>
                                         </div>
-                                        <h3 class="font-bold text-slate-900 text-base">{{ $item['book']->judul }}</h3>
-                                        <p class="text-xs text-slate-600 mb-1">Penulis: {{ $item['book']->penulis }}</p>
-                                        <p class="text-xs text-slate-500">Subjek: {{ $item['book']->subjek }}</p>
+                                        <h3 class="font-bold text-slate-900 text-base">{{ data_get($item, 'book.judul') }}</h3>
+                                        <p class="text-xs text-slate-600 mb-1">Penulis: {{ data_get($item, 'book.penulis') }}</p>
+                                        <p class="text-xs text-slate-500">Subjek: {{ data_get($item, 'book.subjek') }}</p>
                                     </div>
 
                                     <div class="text-left sm:text-right shrink-0 bg-emerald-50 border border-emerald-200 px-4 py-2 rounded-lg">
