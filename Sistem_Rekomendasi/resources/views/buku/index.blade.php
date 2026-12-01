@@ -6,14 +6,19 @@
     <title>BukuRuang - Sistem Rekomendasi Buku Gramedia</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="bg-slate-50 text-slate-800 min-h-screen">
+<body class="dashboard-shell text-[#d9f2f4] min-h-screen">
+<div class="mx-auto max-w-[1600px] lg:p-6"><div class="flex min-h-screen overflow-hidden rounded-[2rem] bg-[#19383f] shadow-2xl">
 
+    <aside class="hidden w-20 shrink-0 flex-col items-center justify-between bg-[#152d33] py-7 lg:flex"><div class="grid h-11 w-11 place-items-center rounded-2xl bg-[#f5cf59] text-xl font-black text-[#19383f]">B</div><div class="flex flex-col gap-8 text-xl text-[#8eb5b8]"><a href="{{ route('buku.index', ['tab' => 'beranda']) }}">⌂</a><a href="{{ route('buku.index', ['tab' => 'katalog']) }}">▦</a><a href="{{ route('buku.index', ['tab' => 'rekomendasi']) }}">♡</a></div><span class="text-xl text-[#8eb5b8]">⚙</span></aside><div class="min-w-0 flex-1">
     <!-- Header & Pencarian Spesifik -->
-    <header class="bg-blue-700 text-white shadow">
-        <div class="max-w-6xl mx-auto px-4 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-            <div>
-                <h1 class="text-2xl font-bold tracking-tight">BukuRuang</h1>
-                <p class="text-blue-100 text-sm">Sistem Rekomendasi Buku Gramedia</p>
+    <header class="glass-panel border-b border-[#416a70] text-white">
+        <div class="max-w-7xl mx-auto px-5 py-5 flex flex-col md:flex-row md:items-center md:justify-between gap-5">
+            <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-2xl bg-[#f5cf59] text-[#19383f] grid place-items-center text-xl font-black">B</div>
+                <div>
+                    <h1 class="text-2xl font-black tracking-tight">BukuRuang</h1>
+                    <p class="text-[#a5c7ca] text-xs">Sistem Rekomendasi Buku Gramedia</p>
+                </div>
             </div>
 
             <!-- Text box pencarian judul / kode buku -->
@@ -24,17 +29,17 @@
                     name="q"
                     value="{{ $search }}"
                     placeholder="Cari judul atau kode buku (misal: GRM-001)..."
-                    class="w-full px-3 py-2 rounded-l-lg text-slate-900 bg-white text-sm focus:outline-none"
+                    class="w-full px-4 py-3 rounded-l-xl text-white bg-[#244951] text-sm focus:outline-none ring-1 ring-[#416a70]"
                 >
-                <button type="submit" class="bg-amber-400 hover:bg-amber-500 text-slate-900 font-semibold px-4 py-2 rounded-r-lg text-sm">
+                <button type="submit" class="bg-[#f5cf59] hover:bg-[#ffe27c] text-[#19383f] font-bold px-5 py-3 rounded-r-xl text-sm">
                     Cari
                 </button>
             </form>
         </div>
 
         <!-- Navigasi Tabs -->
-        <nav class="bg-blue-800">
-            <div class="max-w-6xl mx-auto px-4 flex space-x-6 text-sm font-medium">
+        <nav class="mt-5 bg-transparent">
+            <div class="mx-auto flex max-w-7xl flex-wrap gap-x-7 px-5 text-sm font-semibold">
                 <a href="{{ route('buku.index', ['tab' => 'beranda']) }}"
                    class="py-3 border-b-2 {{ $activeTab === 'beranda' ? 'border-amber-400 text-white' : 'border-transparent text-blue-200 hover:text-white' }}">
                     Beranda
@@ -51,20 +56,20 @@
         </nav>
     </header>
 
-    <main class="max-w-6xl mx-auto px-4 py-8">
+    <main class="mx-auto max-w-7xl px-5 py-8 sm:px-8">
 
         <!-- TAB 1: BERANDA / DASHBOARD -->
         @if ($activeTab === 'beranda')
-            <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-8">
-                <h2 class="text-xl font-bold text-slate-900 mb-2">Selamat Datang di BukuRuang</h2>
-                <p class="text-slate-600 leading-relaxed mb-4">
+            <section class="glass-panel rounded-3xl border border-[#416a70] p-7 mb-8">
+                <h2 class="text-xl font-bold text-[#e8fbfc] mb-2">Selamat Datang di BukuRuang</h2>
+                <p class="text-[#b5d1d3] leading-relaxed mb-4">
                     BukuRuang adalah sistem rekomendasi buku berbasis web untuk membantu kamu menemukan koleksi buku Gramedia yang paling sesuai dengan minat, genre, dan kata kunci pilihanmu menggunakan metode <strong>Content-Based Filtering</strong> (pembobotan <strong>TF-IDF</strong> dan perhitungan <strong>Cosine Similarity</strong>).
                 </p>
                 <div class="flex flex-wrap gap-3">
-                    <a href="{{ route('buku.index', ['tab' => 'rekomendasi']) }}" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
+                    <a href="{{ route('buku.index', ['tab' => 'rekomendasi']) }}" class="bg-[#f5cf59] hover:bg-[#ffe27c] text-[#19383f] px-5 py-3 rounded-xl text-sm font-bold">
                         Mulai Cari Rekomendasi
                     </a>
-                    <a href="{{ route('buku.index', ['tab' => 'katalog']) }}" class="bg-slate-100 hover:bg-slate-200 text-slate-800 px-4 py-2 rounded-lg text-sm font-medium">
+                    <a href="{{ route('buku.index', ['tab' => 'katalog']) }}" class="bg-[#244951] hover:bg-[#416a70] text-[#d9f2f4] px-5 py-3 rounded-xl text-sm font-bold">
                         Lihat Semua Katalog
                     </a>
                 </div>
@@ -72,13 +77,13 @@
 
             <!-- Potongan Rekomendasi Otomatis dari Riwayat Pencarian -->
             <section>
-                <h3 class="text-lg font-bold text-slate-900 mb-1">Rekomendasi Berdasarkan Riwayat Pencarianmu</h3>
+                <h3 class="text-lg font-bold text-[#19383f] mb-1">Rekomendasi Berdasarkan Riwayat Pencarianmu</h3>
                 <p class="text-sm text-slate-500 mb-4">Diurutkan otomatis dari skor kemiripan tertinggi berdasarkan genre dan kata kunci yang pernah kamu cari.</p>
 
                 @if (count($autoRecommendations) > 0)
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                         @foreach (array_slice($autoRecommendations, 0, 3) as $item)
-                            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                            <div class="bg-[#244951] p-5 rounded-2xl border border-[#416a70] shadow-sm">
                                 <div class="flex justify-between items-start mb-2">
                                     <span class="text-xs font-semibold bg-blue-100 text-blue-700 px-2.5 py-0.5 rounded">{{ data_get($item, 'book.genre') }}</span>
                                     <span class="text-xs font-bold bg-emerald-100 text-emerald-700 px-2.5 py-0.5 rounded">Kemiripan {{ $item['percentage'] }}%</span>
@@ -102,8 +107,8 @@
             <section>
                 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
                     <div>
-                        <h2 class="text-xl font-bold text-slate-900">Katalog Buku Gramedia</h2>
-                        <p class="text-sm text-slate-500">Menampilkan {{ $catalogBooks->count() }} buku tersedia</p>
+                        <h2 class="text-xl font-bold text-[#19383f]">Katalog Buku Gramedia</h2>
+                        <p class="text-sm text-slate-500">Menampilkan {{ $catalogBooks->total() }} buku tersedia</p>
                     </div>
 
                     <!-- Filter Genre -->
@@ -129,19 +134,19 @@
 
                 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                     @forelse ($catalogBooks as $book)
-                        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between">
+                        <div class="bg-[#19383f] rounded-2xl border border-[#416a70] p-5 shadow-sm flex flex-col justify-between">
                             <div>
                                 <div class="flex justify-between items-center mb-2">
                                     <span class="text-xs font-mono text-slate-500">{{ $book->kode_buku }}</span>
                                     <span class="text-xs font-semibold bg-blue-50 text-blue-700 px-2.5 py-0.5 rounded-full">{{ $book->genre }}</span>
                                 </div>
-                                <h3 class="font-bold text-lg text-slate-900">{{ $book->judul }}</h3>
-                                <p class="text-sm text-slate-600 mb-3">Penulis: {{ $book->penulis }}</p>
-                                <p class="text-xs text-slate-500 mb-3">{{ $book->deskripsi }}</p>
+                                <h3 class="font-bold text-lg text-white"><a href="{{ route('buku.show', $book->id) }}" class="hover:text-[#f5cf59]">{{ $book->judul }}</a></h3>
+                                <p class="text-sm text-[#9fc0c2] mb-3">Penulis: {{ $book->penulis }}</p>
+                                <p class="text-xs text-[#b5d1d3] mb-3">{{ $book->deskripsi }}</p>
                             </div>
                             <div class="pt-3 border-t border-slate-100">
                                 <span class="text-xs text-slate-400 block">Subjek:</span>
-                                <span class="text-xs text-slate-700">{{ $book->subjek }}</span>
+                                <span class="text-xs text-[#b5d1d3]">{{ $book->subjek }}</span>
                             </div>
                         </div>
                     @empty
@@ -150,6 +155,9 @@
                         </div>
                     @endforelse
                 </div>
+                @if ($catalogBooks->hasPages())
+                    <div class="mt-7">{{ $catalogBooks->links() }}</div>
+                @endif
             </section>
         @endif
 
@@ -157,22 +165,23 @@
         @if ($activeTab === 'rekomendasi')
             <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <!-- Form Input Preferensi -->
-                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm h-fit">
+                <div class="bg-[#19383f] p-6 rounded-2xl border border-[#416a70] shadow-sm h-fit">
                     <h2 class="text-lg font-bold text-slate-900 mb-1">Profil Preferensi Kamu</h2>
                     <p class="text-xs text-slate-500 mb-4">Pilih genre dan masukkan kata kunci untuk menghitung kemiripan buku.</p>
 
                     <form action="{{ route('buku.rekomendasi') }}" method="POST" class="space-y-4">
                         @csrf
                         <div>
-                            <label class="block text-sm font-medium text-slate-700 mb-1">1. Pilih Genre Diminati</label>
-                            <select name="pref_genre" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
-                                <option value="">-- Pilih Genre (Opsional) --</option>
+                            <label class="block text-sm font-medium text-[#b5d1d3] mb-2">1. Pilih Genre Diminati</label>
+                            <p class="mb-3 text-xs text-[#8eb5b8]">Pilih satu atau beberapa genre.</p>
+                            <div class="grid max-h-56 grid-cols-2 gap-2 overflow-y-auto rounded-xl border border-[#416a70] bg-[#19383f] p-3">
                                 @foreach ($genres as $genre)
-                                    <option value="{{ $genre }}" {{ $prefGenre === $genre ? 'selected' : '' }}>
-                                        {{ $genre }}
-                                    </option>
+                                    <label class="flex cursor-pointer items-center gap-2 rounded-lg p-2 text-xs text-[#d9f2f4] hover:bg-[#244951]">
+                                        <input type="checkbox" name="pref_genre[]" value="{{ $genre }}" {{ in_array($genre, array_map('trim', explode(',', $prefGenre)), true) ? 'checked' : '' }} class="accent-[#f5cf59]">
+                                        <span>{{ $genre }}</span>
+                                    </label>
                                 @endforeach
-                            </select>
+                            </div>
                         </div>
 
                         <div>
@@ -199,7 +208,7 @@
                     @if (count($manualRecommendations) > 0)
                         <div class="space-y-4">
                             @foreach ($manualRecommendations as $index => $item)
-                                <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                <div class="bg-[#19383f] p-5 rounded-2xl border border-[#416a70] shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                                     <div>
                                         <div class="flex items-center gap-2 mb-1">
                                             <span class="text-xs font-bold bg-slate-800 text-white px-2 py-0.5 rounded">#{{ $index + 1 }}</span>
@@ -229,5 +238,6 @@
         @endif
 
     </main>
+    </div></div>
 </body>
 </html>

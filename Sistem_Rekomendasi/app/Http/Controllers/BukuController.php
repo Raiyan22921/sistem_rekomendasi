@@ -40,10 +40,8 @@ class BukuController extends Controller
             $catalogQuery->where('genre', $selectedGenre);
         }
 
-        $catalogBooks = $catalogQuery->orderBy('kode_buku')->get();
-        $genres = Book::select('genre')->distinct()->pluck('genre');
-        $allBooks = Book::all();
-
+        $catalogBooks = $catalogQuery->orderBy('kode_buku')->paginate(24)->withQueryString();
+        $genres = Book::query()->whereNotNull('genre')->distinct()->orderBy('genre')->pluck('genre');
         // Bentuk profil otomatis dari 5 riwayat pencarian terakhir user
         $histories = SearchHistory::where('session_id', $sessionId)
             ->latest()
@@ -53,9 +51,14 @@ class BukuController extends Controller
         $historyProfile = $histories->map(fn ($item) => trim("{$item->genre} {$item->kata_kunci}"))
             ->implode(' ');
 
-        $autoRecommendations = $historyProfile
-            ? $recommender->recommend($allBooks, $historyProfile)
-            : [];
+        $autoRecommendations = [];
+        if ($activeTab === 'beranda' && $historyProfile) {
+            $allBooks = Book::query()
+                ->select(['id', 'kode_buku', 'judul', 'penulis', 'genre', 'subjek', 'deskripsi'])
+                ->limit(5000)
+                ->get();
+            $autoRecommendations = $recommender->recommend($allBooks, $historyProfile);
+        }
 
         return view('buku.index', [
             'activeTab' => $activeTab,
@@ -70,15 +73,33 @@ class BukuController extends Controller
         ]);
     }
 
+    public function show(Book $book, ContentBasedRecommender $recommender)
+    {
+        $similarBooks = $recommender->recommend(
+            Book::where('id', '!=', $book->id)
+                ->where('genre', $book->genre)
+                ->limit(500)
+                ->get(),
+            trim("{$book->genre} {$book->subjek}")
+        );
+
+        return view('buku.show', [
+            'book' => $book,
+            'similarBooks' => array_slice($similarBooks, 0, 4),
+        ]);
+    }
+
     public function rekomendasi(Request $request, ContentBasedRecommender $recommender)
     {
         $request->validate([
-            'pref_genre' => 'nullable|string',
+            'pref_genre' => 'nullable|array',
+            'pref_genre.*' => 'string|max:100',
             'kata_kunci' => 'nullable|string',
         ]);
 
         $sessionId = $request->session()->getId();
-        $prefGenre = $request->input('pref_genre', '');
+        $prefGenres = array_values(array_filter($request->input('pref_genre', [])));
+        $prefGenre = implode(', ', $prefGenres);
         $kataKunci = $request->input('kata_kunci', '');
 
         // Simpan preferensi ke riwayat pencarian
@@ -92,7 +113,9 @@ class BukuController extends Controller
 
         // Gabungkan pilihan genre + kata kunci tambahan menjadi profil preferensi
         $userProfileText = trim("{$prefGenre} {$kataKunci}");
-        $allBooks = Book::all();
+        $allBooks = Book::query()->select([
+            'id', 'kode_buku', 'judul', 'penulis', 'genre', 'subjek', 'deskripsi',
+        ])->get();
         $results = $recommender->recommend($allBooks, $userProfileText);
 
         return redirect()

@@ -4,6 +4,19 @@
 @source '../../storage/framework/views/*.php';
 
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+    --color-ink: #152d33;
+    --color-panel: #19383f;
+    --color-panel-light: #244951;
+    --color-mist: #d9f2f4;
+    --color-gold: #f5cf59;
 }
+
+body { background: #d9f2f4; }
+* { scrollbar-color: #416a70 #19383f; }
+.dashboard-shell { min-height: 100vh; background: radial-gradient(circle at 15% 0%, #e9fbfc 0, #d9f2f4 42%, #c9e9ec 100%); }
+.sidebar { background: #19383f; }
+.glass-panel { background: rgba(25, 56, 63, .96); box-shadow: 0 24px 60px rgba(21, 45, 51, .18); }
+.book-cover { aspect-ratio: 3 / 4; background: linear-gradient(145deg, #3d686d, #152d33); }
+input::placeholder, textarea::placeholder { color: #8aa9ad; }
+button, a, select { transition: all .2s ease; }

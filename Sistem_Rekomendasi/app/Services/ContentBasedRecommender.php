@@ -3,146 +3,74 @@
 namespace App\Services;
 
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 
 class ContentBasedRecommender
 {
-    /**
-     * Kata hubung umum Bahasa Indonesia yang diabaikan saat pembobotan.
-     */
     private array $stopwords = [
         'dan', 'yang', 'di', 'ke', 'dari', 'untuk', 'dengan', 'pada',
         'adalah', 'ini', 'itu', 'atau', 'dalam', 'oleh', 'sebagai', 'akan',
     ];
 
-    /**
-     * Menghitung kemiripan profil pengguna dengan seluruh koleksi buku.
-     */
     public function recommend(Collection $books, string $userProfileText): array
     {
         $userTokens = $this->preprocess($userProfileText);
+        if (empty($userTokens) || $books->isEmpty()) return [];
 
-        if (empty($userTokens) || $books->isEmpty()) {
-            return [];
-        }
+        $cacheKey = 'book-recommendations:' . sha1($books->max('updated_at') . '|' . $userProfileText . '|' . $books->count());
+        return Cache::remember($cacheKey, now()->addMinutes(10), function () use ($books, $userTokens) {
+            $documents = [];
+            $documentFrequency = [];
+            $userTerms = array_fill_keys($userTokens, true);
 
-        // 1. Gabungkan karakteristik tiap buku (judul, penulis, genre, subjek)
-        $bookTokensList = [];
-        foreach ($books as $book) {
-            $combinedText = implode(' ', [
-                $book->judul,
-                $book->penulis,
-                $book->genre,
-                $book->subjek,
-            ]);
-            $bookTokensList[$book->id] = $this->preprocess($combinedText);
-        }
-
-        // 2. Kumpulkan seluruh kosakata unik (vocabulary)
-        $vocabulary = $this->buildVocabulary($bookTokensList, $userTokens);
-
-        // 3. Hitung IDF (Inverse Document Frequency) dari koleksi buku
-        $totalDocs = count($bookTokensList);
-        $idf = $this->calculateIdf($vocabulary, $bookTokensList, $totalDocs);
-
-        // 4. Hitung vektor TF-IDF untuk profil pengguna
-        $userVector = $this->calculateTfIdfVector($userTokens, $vocabulary, $idf);
-
-        // 5. Hitung vektor TF-IDF tiap buku & Cosine Similarity terhadap profil pengguna
-        $results = [];
-        foreach ($books as $book) {
-            $bookVector = $this->calculateTfIdfVector($bookTokensList[$book->id], $vocabulary, $idf);
-            $similarity = $this->cosineSimilarity($userVector, $bookVector);
-
-            if ($similarity > 0) {
-                $results[] = [
-                    'book' => $book,
-                    'score' => $similarity,
-                    'percentage' => round($similarity * 100, 2),
-                ];
+            foreach ($books as $book) {
+                $tokens = $this->preprocess(implode(' ', [$book->judul, $book->penulis, $book->genre, $book->subjek, $book->deskripsi]));
+                $documents[$book->id] = [$book, $tokens];
+                foreach (array_unique($tokens) as $term) $documentFrequency[$term] = ($documentFrequency[$term] ?? 0) + 1;
             }
-        }
 
-        // 6. Urutkan dari nilai kemiripan tertinggi ke terendah
-        usort($results, fn ($a, $b) => $b['score'] <=> $a['score']);
+            $totalDocs = count($documents);
+            $idf = [];
+            foreach ($userTerms as $term => $_) {
+                $idf[$term] = log(($totalDocs + 1) / (($documentFrequency[$term] ?? 0) + 1)) + 1;
+            }
 
-        return $results;
-    }
+            $userCounts = array_count_values($userTokens);
+            $userTotal = count($userTokens);
+            $userVector = [];
+            $userNorm = 0.0;
+            foreach ($userCounts as $term => $count) {
+                $weight = ($count / $userTotal) * ($idf[$term] ?? 1.0);
+                $userVector[$term] = $weight;
+                $userNorm += $weight * $weight;
+            }
 
-    /**
-     * Mengubah kalimat menjadi kumpulan kata bersih (token).
-     */
-    private function preprocess(string $text): array
-    {
-        $text = mb_strtolower($text);
-        $text = preg_replace('/[^a-z0-9\s]/', ' ', $text);
-        $words = preg_split('/\s+/', trim($text), -1, PREG_SPLIT_NO_EMPTY);
-
-        return array_values(array_filter($words, function ($word) {
-            return strlen($word) > 1 && !in_array($word, $this->stopwords, true);
-        }));
-    }
-
-    private function buildVocabulary(array $bookTokensList, array $userTokens): array
-    {
-        $allTokens = $userTokens;
-        foreach ($bookTokensList as $tokens) {
-            $allTokens = array_merge($allTokens, $tokens);
-        }
-
-        return array_values(array_unique($allTokens));
-    }
-
-    private function calculateIdf(array $vocabulary, array $bookTokensList, int $totalDocs): array
-    {
-        $idf = [];
-        foreach ($vocabulary as $term) {
-            $docCount = 0;
-            foreach ($bookTokensList as $tokens) {
-                if (in_array($term, $tokens, true)) {
-                    $docCount++;
+            $results = [];
+            foreach ($documents as [$book, $tokens]) {
+                $counts = array_count_values($tokens);
+                $totalTerms = count($tokens);
+                $dot = 0.0;
+                $bookNorm = 0.0;
+                foreach ($counts as $term => $count) {
+                    $weight = ($count / $totalTerms) * (log(($totalDocs + 1) / (($documentFrequency[$term] ?? 0) + 1)) + 1);
+                    $bookNorm += $weight * $weight;
+                    if (isset($userVector[$term])) $dot += $userVector[$term] * $weight;
+                }
+                if ($dot > 0 && $userNorm > 0 && $bookNorm > 0) {
+                    $score = $dot / (sqrt($userNorm) * sqrt($bookNorm));
+                    $results[] = ['book' => $book, 'score' => $score, 'percentage' => round($score * 100, 2)];
                 }
             }
-            // Rumus IDF dengan smoothing agar tidak pembagian nol
-            $idf[$term] = log(($totalDocs + 1) / ($docCount + 1)) + 1;
-        }
 
-        return $idf;
+            usort($results, fn ($a, $b) => $b['score'] <=> $a['score']);
+            return $results;
+        });
     }
 
-    private function calculateTfIdfVector(array $tokens, array $vocabulary, array $idf): array
+    private function preprocess(string $text): array
     {
-        $totalTerms = count($tokens);
-        $termCounts = array_count_values($tokens);
-        $vector = [];
-
-        foreach ($vocabulary as $term) {
-            $tf = ($totalTerms > 0 && isset($termCounts[$term]))
-                ? ($termCounts[$term] / $totalTerms)
-                : 0.0;
-
-            $vector[$term] = $tf * $idf[$term];
-        }
-
-        return $vector;
-    }
-
-    private function cosineSimilarity(array $vecA, array $vecB): float
-    {
-        $dotProduct = 0.0;
-        $normA = 0.0;
-        $normB = 0.0;
-
-        foreach ($vecA as $term => $valA) {
-            $valB = $vecB[$term] ?? 0.0;
-            $dotProduct += $valA * $valB;
-            $normA += $valA * $valA;
-            $normB += $valB * $valB;
-        }
-
-        if ($normA == 0.0 || $normB == 0.0) {
-            return 0.0;
-        }
-
-        return $dotProduct / (sqrt($normA) * sqrt($normB));
+        $text = preg_replace('/[^a-z0-9\s]/', ' ', mb_strtolower($text));
+        $words = preg_split('/\s+/', trim($text), -1, PREG_SPLIT_NO_EMPTY);
+        return array_values(array_filter($words, fn ($word) => strlen($word) > 1 && !in_array($word, $this->stopwords, true)));
     }
 }
