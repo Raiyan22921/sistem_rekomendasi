@@ -3,15 +3,21 @@
 namespace App\Services;
 
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 
 class ContentBasedRecommender
 {
     /**
-     * Kata hubung umum Bahasa Indonesia yang diabaikan saat pembobotan.
+     * Kata hubung umum Bahasa Indonesia & Inggris (karena dataset gabungan Goodreads)
+     * yang diabaikan saat pembobotan.
      */
     private array $stopwords = [
+        // Bahasa Indonesia
         'dan', 'yang', 'di', 'ke', 'dari', 'untuk', 'dengan', 'pada',
         'adalah', 'ini', 'itu', 'atau', 'dalam', 'oleh', 'sebagai', 'akan',
+        // Bahasa Inggris
+        'the', 'of', 'and', 'to', 'in', 'a', 'an', 'for', 'with', 'on',
+        'by', 'at', 'from', 'as', 'is', 'are', 'was', 'were', 'be', 'it',
     ];
 
     /**
@@ -25,47 +31,143 @@ class ContentBasedRecommender
             return [];
         }
 
-        // 1. Gabungkan karakteristik tiap buku (judul, penulis, genre, subjek)
-        $bookTokensList = [];
-        foreach ($books as $book) {
-            $combinedText = implode(' ', [
-                $book->judul,
-                $book->penulis,
-                $book->genre,
-                $book->subjek,
-            ]);
-            $bookTokensList[$book->id] = $this->preprocess($combinedText);
+        // 1. Ambil atau bangun indeks TF-IDF (IDF, sparse vector buku, dan norm) dari cache
+        $index = $this->getOrBuildIndex($books);
+        $idf = $index['idf'];
+        $bookVectors = $index['vectors'];
+        $bookNorms = $index['norms'];
+        $defaultIdf = $index['default_idf'];
+
+        // 2. Hitung sparse vector & norm untuk profil pengguna (hanya token query)
+        $userTotalTerms = count($userTokens);
+        $userTermCounts = array_count_values($userTokens);
+        $userVector = [];
+        $normASq = 0.0;
+
+        foreach ($userTermCounts as $term => $count) {
+            $tf = $count / $userTotalTerms;
+            $idfVal = $idf[$term] ?? $defaultIdf;
+            $weight = $tf * $idfVal;
+
+            $userVector[$term] = $weight;
+            $normASq += $weight * $weight;
         }
 
-        // 2. Kumpulkan seluruh kosakata unik (vocabulary)
-        $vocabulary = $this->buildVocabulary($bookTokensList, $userTokens);
+        if ($normASq == 0.0) {
+            return [];
+        }
 
-        // 3. Hitung IDF (Inverse Document Frequency) dari koleksi buku
-        $totalDocs = count($bookTokensList);
-        $idf = $this->calculateIdf($vocabulary, $bookTokensList, $totalDocs);
+        $normA = sqrt($normASq);
 
-        // 4. Hitung vektor TF-IDF untuk profil pengguna
-        $userVector = $this->calculateTfIdfVector($userTokens, $vocabulary, $idf);
-
-        // 5. Hitung vektor TF-IDF tiap buku & Cosine Similarity terhadap profil pengguna
+        // 3. Hitung Cosine Similarity hanya pada irisan kata milik user (sangat cepat)
+        $booksById = $books->keyBy('id');
         $results = [];
-        foreach ($books as $book) {
-            $bookVector = $this->calculateTfIdfVector($bookTokensList[$book->id], $vocabulary, $idf);
-            $similarity = $this->cosineSimilarity($userVector, $bookVector);
 
-            if ($similarity > 0) {
+        foreach ($bookVectors as $bookId => $bVec) {
+            $normB = $bookNorms[$bookId] ?? 0.0;
+            if ($normB == 0.0) {
+                continue;
+            }
+
+            $dotProduct = 0.0;
+            foreach ($userVector as $term => $valA) {
+                if (isset($bVec[$term])) {
+                    $dotProduct += $valA * $bVec[$term];
+                }
+            }
+
+            if ($dotProduct > 0.0 && isset($booksById[$bookId])) {
+                $similarity = $dotProduct / ($normA * $normB);
                 $results[] = [
-                    'book' => $book,
+                    'book' => $booksById[$bookId],
                     'score' => $similarity,
                     'percentage' => round($similarity * 100, 2),
                 ];
             }
         }
 
-        // 6. Urutkan dari nilai kemiripan tertinggi ke terendah
+        // 4. Urutkan dari nilai kemiripan tertinggi ke terendah
         usort($results, fn ($a, $b) => $b['score'] <=> $a['score']);
 
         return $results;
+    }
+
+    /**
+     * Membangun dan menyimpan indeks TF-IDF ke cache.
+     * Cache otomatis diperbarui jika jumlah buku atau data buku berubah.
+     */
+    private function getOrBuildIndex(Collection $books): array
+    {
+        $cacheKey = sprintf(
+            'tfidf_index_%d_%s_%s_%s',
+            $books->count(),
+            $books->first()?->id ?? 0,
+            $books->last()?->id ?? 0,
+            $books->max('updated_at') ?? '0'
+        );
+
+        return Cache::remember($cacheKey, now()->addHours(24), function () use ($books) {
+            $totalDocs = $books->count();
+            $docFrequencies = [];
+            $bookTermCounts = [];
+            $bookTotalTerms = [];
+
+            // 1. Tokenisasi sekali jalan + hitung Document Frequency (DF)
+            foreach ($books as $book) {
+                $combinedText = "{$book->judul} {$book->penulis} {$book->genre} {$book->subjek}";
+                $tokens = $this->preprocess($combinedText);
+
+                $totalTerms = count($tokens);
+                $bookTotalTerms[$book->id] = $totalTerms;
+
+                if ($totalTerms === 0) {
+                    $bookTermCounts[$book->id] = [];
+                    continue;
+                }
+
+                $counts = array_count_values($tokens);
+                $bookTermCounts[$book->id] = $counts;
+
+                foreach ($counts as $term => $_) {
+                    $docFrequencies[$term] = ($docFrequencies[$term] ?? 0) + 1;
+                }
+            }
+
+            // 2. Hitung IDF untuk seluruh kosakata yang muncul di koleksi
+            $idf = [];
+            foreach ($docFrequencies as $term => $docCount) {
+                $idf[$term] = log(($totalDocs + 1) / ($docCount + 1)) + 1;
+            }
+            $defaultIdf = log(($totalDocs + 1) / 1) + 1;
+
+            // 3. Bangun Sparse TF-IDF Vector & Norm untuk tiap buku
+            $vectors = [];
+            $norms = [];
+
+            foreach ($bookTermCounts as $bookId => $counts) {
+                $totalTerms = $bookTotalTerms[$bookId];
+                $vec = [];
+                $normSq = 0.0;
+
+                if ($totalTerms > 0) {
+                    foreach ($counts as $term => $count) {
+                        $weight = ($count / $totalTerms) * $idf[$term];
+                        $vec[$term] = $weight;
+                        $normSq += $weight * $weight;
+                    }
+                }
+
+                $vectors[$bookId] = $vec;
+                $norms[$bookId] = sqrt($normSq);
+            }
+
+            return [
+                'idf' => $idf,
+                'default_idf' => $defaultIdf,
+                'vectors' => $vectors,
+                'norms' => $norms,
+            ];
+        });
     }
 
     /**
@@ -73,76 +175,12 @@ class ContentBasedRecommender
      */
     private function preprocess(string $text): array
     {
-        $text = mb_strtolower($text);
-        $text = preg_replace('/[^a-z0-9\s]/', ' ', $text);
+        $text = mb_strtolower($text, 'UTF-8');
+        $text = preg_replace('/[^\p{L}\p{N}\s]/u', ' ', $text);
         $words = preg_split('/\s+/', trim($text), -1, PREG_SPLIT_NO_EMPTY);
 
         return array_values(array_filter($words, function ($word) {
-            return strlen($word) > 1 && !in_array($word, $this->stopwords, true);
+            return mb_strlen($word, 'UTF-8') > 1 && !in_array($word, $this->stopwords, true);
         }));
-    }
-
-    private function buildVocabulary(array $bookTokensList, array $userTokens): array
-    {
-        $allTokens = $userTokens;
-        foreach ($bookTokensList as $tokens) {
-            $allTokens = array_merge($allTokens, $tokens);
-        }
-
-        return array_values(array_unique($allTokens));
-    }
-
-    private function calculateIdf(array $vocabulary, array $bookTokensList, int $totalDocs): array
-    {
-        $idf = [];
-        foreach ($vocabulary as $term) {
-            $docCount = 0;
-            foreach ($bookTokensList as $tokens) {
-                if (in_array($term, $tokens, true)) {
-                    $docCount++;
-                }
-            }
-            // Rumus IDF dengan smoothing agar tidak pembagian nol
-            $idf[$term] = log(($totalDocs + 1) / ($docCount + 1)) + 1;
-        }
-
-        return $idf;
-    }
-
-    private function calculateTfIdfVector(array $tokens, array $vocabulary, array $idf): array
-    {
-        $totalTerms = count($tokens);
-        $termCounts = array_count_values($tokens);
-        $vector = [];
-
-        foreach ($vocabulary as $term) {
-            $tf = ($totalTerms > 0 && isset($termCounts[$term]))
-                ? ($termCounts[$term] / $totalTerms)
-                : 0.0;
-
-            $vector[$term] = $tf * $idf[$term];
-        }
-
-        return $vector;
-    }
-
-    private function cosineSimilarity(array $vecA, array $vecB): float
-    {
-        $dotProduct = 0.0;
-        $normA = 0.0;
-        $normB = 0.0;
-
-        foreach ($vecA as $term => $valA) {
-            $valB = $vecB[$term] ?? 0.0;
-            $dotProduct += $valA * $valB;
-            $normA += $valA * $valA;
-            $normB += $valB * $valB;
-        }
-
-        if ($normA == 0.0 || $normB == 0.0) {
-            return 0.0;
-        }
-
-        return $dotProduct / (sqrt($normA) * sqrt($normB));
     }
 }
