@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\Book;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Str;
 
 class BookSeeder extends Seeder
 {
@@ -79,5 +80,74 @@ class BookSeeder extends Seeder
         foreach ($books as $book) {
             Book::updateOrCreate(['kode_buku' => $book['kode_buku']], $book);
         }
+
+        // Hapus sisa import sebelumnya (GRM-009 ke atas) yang kolomnya sempat tertukar
+        $kodeUtama = array_column($books, 'kode_buku');
+        Book::whereNotIn('kode_buku', $kodeUtama)->delete();
+
+        $csvPath = database_path('data/books.csv');
+        if (!file_exists($csvPath)) {
+            return;
+        }
+
+        $file = fopen($csvPath, 'r');
+        fgetcsv($file); // Lewati baris header CSV
+
+        $nomor = count($books) + 1;
+        $batch = [];
+        $now = now();
+
+        $mapBahasaGenre = [
+            'eng'   => 'Literatur Inggris',
+            'en-US' => 'Literatur Inggris',
+            'en-GB' => 'Literatur Inggris',
+            'spa'   => 'Literatur Spanyol',
+            'fre'   => 'Literatur Prancis',
+            'ger'   => 'Literatur Jerman',
+            'jpn'   => 'Literatur Jepang',
+            'ind'   => 'Literatur Indonesia',
+        ];
+
+        while (($row = fgetcsv($file)) !== false) {
+            // Lewati baris rusak atau yang tidak memiliki kolom judul ($row[1])
+            if (count($row) < 12 || empty(trim($row[1] ?? ''))) {
+                continue;
+            }
+
+            $judul     = Str::limit(trim($row[1]), 250, '');
+            $penulis   = Str::limit(str_replace('/', ', ', trim($row[2] ?? 'Anonim')), 250, '');
+            $rating    = trim($row[3] ?? '-');
+            $kodeLang  = trim($row[6] ?? 'eng');
+            $halaman   = trim($row[7] ?? '-');
+            $penerbit  = trim($row[11] ?? 'Penerbit Internasional');
+
+            $genre     = $mapBahasaGenre[$kodeLang] ?? 'Literatur Internasional';
+            $subjek    = Str::limit("{$judul}, karya {$penulis}, penerbit {$penerbit}, {$genre}", 250, '');
+            $deskripsi = "Buku berjudul {$judul} karya {$penulis}, diterbitkan oleh {$penerbit} ({$halaman} halaman, rating Goodreads {$rating}/5).";
+
+            $batch[] = [
+                'kode_buku'  => 'GRM-' . str_pad($nomor, 3, '0', STR_PAD_LEFT),
+                'judul'      => $judul,
+                'penulis'    => $penulis,
+                'genre'      => $genre,
+                'subjek'     => $subjek,
+                'deskripsi'  => $deskripsi,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+
+            $nomor++;
+
+            if (count($batch) === 500) {
+                Book::insert($batch);
+                $batch = [];
+            }
+        }
+
+        if (!empty($batch)) {
+            Book::insert($batch);
+        }
+
+        fclose($file);
     }
 }
